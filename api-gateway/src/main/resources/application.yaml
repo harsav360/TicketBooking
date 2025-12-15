@@ -1,0 +1,32 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+
+  data:
+    redis:
+      host: redis
+      port: 6379
+
+  cloud:
+    gateway:
+      routes:
+        # Route 1: Booking Service (High Traffic)
+        - id: booking-route
+          uri: http://booking-service:8081
+          predicates:
+            - Path=/api/bookings/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10  # 10 requests per second
+                redis-rate-limiter.burstCapacity: 20  # Allow bursts of 20
+                key-resolver: "#{@userKeyResolver}"   # Use the Bean we define below
+
+        # Route 2: Inventory Service (Read Only mostly)
+        - id: inventory-route
+          uri: http://inventory-service:8082
+          predicates:
+            - Path=/api/inventory/**

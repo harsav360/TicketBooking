@@ -1,0 +1,22 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: booking-service
+  kafka:
+    bootstrap-servers: kafka:9092
+    producer:
+      # Serializer for the Key (String)
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Serializer for the Value (JSON)
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      # Production Tuning
+      acks: all     # Wait for full persistence
+      retries: 3    # Retry if network blips
+      properties:
+        spring.json.add.type.headers: false # Cleaner headers
+
+ticketblitz:
+  kafka:
+    topic: ticket-booking-topic

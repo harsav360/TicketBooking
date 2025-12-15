@@ -1,0 +1,46 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: inventory-service
+
+  datasource:
+    url: jdbc:postgresql://postgres:5432/ticketblitz_db
+    username: admin
+    password: password
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  data:
+    redis:
+      host: redis
+      port: 6379
+
+  kafka:
+    bootstrap-servers: kafka:9092
+    consumer:
+      group-id: inventory-group
+      auto-offset-reset: earliest
+      # 1. Use ErrorHandlingDeserializer as the main wrapper
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        # 2. Define the actual delegates (String for Key, JSON for Value)
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+
+        # 3. CRITICAL: Trust the BookingService package to allow DTO conversion
+        spring.json.trusted.packages: "com.ticketblitz.booking.dto,com.ticketblitz.inventory.dto"
+
+        # 4. Handle type mapping (so it knows BookingRequest is the same class)
+        spring.json.type.mapping: bookingRequest:com.ticketblitz.inventory_service.dto.BookingRequest
+
+ticketblitz:
+  kafka:
+    topic: ticket-booking-topic

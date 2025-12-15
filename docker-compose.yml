@@ -1,0 +1,121 @@
+version: '3.8'
+
+services:
+  # ----------------------------
+  # INFRASTRUCTURE
+  # ----------------------------
+
+  # PostgreSQL: The Source of Truth
+  postgres:
+    image: postgres:16-alpine
+    container_name: tb-postgres
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: ticketblitz_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - ticketblitz-net
+
+  # Redis: For Distributed Locking & Caching
+  redis:
+    image: redis:alpine
+    container_name: tb-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - ticketblitz-net
+
+  # Kafka (KRaft Mode - No Zookeeper needed)
+  kafka:
+    image: bitnami/kafka:latest
+    container_name: tb-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      # KRaft settings
+      KAFKA_ENABLE_KRAFT: "yes"
+      KAFKA_CFG_PROCESS_ROLES: controller,broker
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CFG_NODE_ID: 1
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      # Topic Auto-Creation (Good for dev)
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka_data:/bitnami/kafka
+    networks:
+      - ticketblitz-net
+
+  # ----------------------------
+  # MICROSERVICES
+  # ----------------------------
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+    depends_on:
+      redis:
+        condition: service_started
+      booking-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+    networks:
+      - ticketblitz-net
+    restart: on-failure
+
+  booking-service:
+    build: ./booking-service
+    container_name: booking-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_started
+    networks:
+      - ticketblitz-net
+    restart: on-failure
+
+  inventory-service:
+    build: ./inventory-service
+    container_name: inventory-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticketblitz_db
+      SPRING_DATASOURCE_USERNAME: admin
+      SPRING_DATASOURCE_PASSWORD: password
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+    depends_on:
+      kafka:
+        condition: service_started
+      postgres:
+        condition: service_started
+      redis:
+        condition: service_started
+    networks:
+      - ticketblitz-net
+    restart: on-failure
+
+volumes:
+  postgres_data:
+  kafka_data:
+
+networks:
+  ticketblitz-net:
+    driver: bridge
